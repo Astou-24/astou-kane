@@ -51,6 +51,7 @@ nav{position:fixed;top:0;left:0;right:0;z-index:50;background:#0D0F14ee;backdrop
 .hero3d .fg{position:relative;z-index:3;margin-top:clamp(28px,7vh,72px);max-width:540px}
 .hero3d .lead{margin:0 0 10px;color:var(--tx)}
 .hero3d .goal{margin:0;color:var(--mu);font-size:.95rem}
+.hero3d h1{filter:blur(calc(var(--gb,0)*7px))}.hero3d .lead,.hero3d .goal{filter:blur(calc(var(--gb,0)*3.5px))}
 .k{color:var(--ac);font-family:var(--mono);font-size:.93em}
 .btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
 .btn{font-family:var(--mono);font-size:.88rem;padding:10px 16px;border:1px solid var(--ac);color:var(--ac);border-radius:8px;background:#08090Dcc;cursor:pointer;transition:background .2s,color .2s,transform .2s,box-shadow .2s}
@@ -599,14 +600,14 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
 
    function fit(){var dist=cam.position.z-zg,Hp=2*dist*Math.tan(cam.fov*Math.PI/360);planeH=Hp*1.04;planeW=Hp*cam.aspect*1.04;glass.scale.set(planeW,planeH,1);if(crackMesh)crackMesh.scale.set(planeW,planeH,1)}
    fit();
-   var zbv=0;
+   var zbv=0,gbv=0,gbl=-1;
    return{fit:fit,update:function(h,dt){
     var now=performance.now(),lz=0,lp=0;
     if(lg){var u=(now-lg.t)/1000;var W=.24;if(u<W){lz=-.55*Math.sin(Math.PI*u/W)}else{var v=u-W;if(v<.1){lz=lg.amp*(1-Math.pow(1-v/.1,3))}else if(v<.7){var e=(v-.1)/.6;lz=lg.amp*(1-e*e*(3-2*e))}else lg=null}lp=lz*.2}
     fx.lz=lz;fx.lp=lp;zbv+=(zt-zbv)*Math.min(1,dt*2.5);fx.zb=zbv;
     fx.eye+=(((state==="free")?1.4:1)-fx.eye)*Math.min(1,dt*3);
     fx.shake*=Math.pow(.02,dt);
-    var o=Math.max(0,1-h*1.6);glass.material.opacity=o;if(crackMesh)crackMesh.material.opacity=o;
+    var o=Math.max(0,1-h*1.6);glass.material.opacity=o;gbv+=(((state==="free")?0:1)-gbv)*Math.min(1,dt*3);var gv=gbv*o;if(Math.abs(gv-gbl)>.01){gbl=gv;hero.style.setProperty("--gb",gv.toFixed(3))}if(crackMesh)crackMesh.material.opacity=o;
     if(shards.length){shT=(performance.now()-shS)/1000;shards.forEach(function(s){s.vy-=4*dt;var m=s.m;m.position.x+=s.vx*dt;m.position.y+=s.vy*dt;m.position.z+=s.vz*dt;m.rotation.x+=s.rx*dt;m.rotation.y+=s.ry*dt;m.rotation.z+=s.rz*dt});
      shMat.opacity=.5*Math.max(0,1-Math.max(0,shT-.7)/1);if(shT>1.9)clearShards()}
    }};
