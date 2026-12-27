@@ -448,15 +448,16 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
 
   function buildRobot(gltf){
    /* modèle : un seul maillage, Y vers le haut, visage vers +Z, ~0,9 de haut. La tête pivote par déformation au niveau du cou. */
-   var m=gltf.scene,KS=3.0,PV=new THREE.Vector3(0,.12,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
+   var m=gltf.scene,KS=3.0,PV=new THREE.Vector3(0,.04,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
    m.traverse(function(o){if(!o.isMesh)return;
-    var mt=o.material;mt.envMapIntensity=1.1;mt.metalness=Math.min(mt.metalness,.85);
+    var mt=o.material;mt.envMapIntensity=1.1;mt.transparent=true;mt.metalness=Math.min(mt.metalness,.85);
     mt.onBeforeCompile=function(sh){
      sh.uniforms.uYaw=U.yaw;sh.uniforms.uPitch=U.pitch;sh.uniforms.uPv=U.pv;
      sh.vertexShader=sh.vertexShader
-      .replace("#include <common>","#include <common>\nuniform float uYaw;uniform float uPitch;uniform vec3 uPv;\nmat3 rY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}\nmat3 rX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}")
-      .replace("#include <beginnormal_vertex>","float hw=smoothstep(.07,.2,position.y);mat3 hR=rY(uYaw*hw)*rX(uPitch*hw);\nvec3 objectNormal=hR*normal;\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif")
-      .replace("#include <begin_vertex>","vec3 transformed=uPv+hR*(position-uPv);");
+      .replace("#include <common>","#include <common>\nuniform float uYaw;uniform float uPitch;uniform vec3 uPv;varying float vFy;\nmat3 rY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}\nmat3 rX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}")
+      .replace("#include <beginnormal_vertex>","float hw=smoothstep(-.03,.095,position.y);mat3 hR=rY(uYaw*hw)*rX(uPitch*hw);\nvec3 objectNormal=hR*normal;\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif")
+      .replace("#include <begin_vertex>","vec3 transformed=uPv+hR*(position-uPv);vFy=position.y;");
+     sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying float vFy;").replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=smoothstep(-.43,-.12,vFy);");
     };
     mt.customProgramCacheKey=function(){return "headdef"};
    });
@@ -464,10 +465,10 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    var tex=glowTex(),glows=[],lights=[];
    [-1,1].forEach(function(sd){
     var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.75}));
-    sp.position.set(sd*.043,.09,.2);sp.scale.setScalar(.03);head.add(sp);glows.push(sp);
-    var pl=new THREE.PointLight(0xff8a2a,.5,1.2,2);pl.position.set(sd*.043,.09,.235);head.add(pl);lights.push(pl);
+    sp.position.set(sd*.043,.17,.2);sp.scale.setScalar(.03);head.add(sp);glows.push(sp);
+    var pl=new THREE.PointLight(0xff8a2a,.5,1.2,2);pl.position.set(sd*.043,.17,.235);head.add(pl);lights.push(pl);
    });
-   var bust=new THREE.Group();bust.add(m);m.scale.setScalar(KS);m.position.y=-PV.y*KS+.25;root.add(bust);
+   var bust=new THREE.Group();bust.add(m);m.scale.setScalar(KS);m.position.y=-.12*KS+.25;root.add(bust);
    /* éclairage sombre et chaud */
    var key=new THREE.DirectionalLight(0xffa35a,2.4);key.position.set(4,2.5,3.5);root.add(key);
    var rim=new THREE.DirectionalLight(0xff8a40,3.0);rim.position.set(-4,2,-3);root.add(rim);
@@ -475,7 +476,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    var flick=0;
    rig={robot:true,bust:bust,scale:function(wide){bust.scale.setScalar(wide?1.5:1.2)},
     update:function(t,dt,h,p,sm){
-     U.yaw.value=sm.x*.55;U.pitch.value=sm.y*.32+fx.lp;head.rotation.set(U.pitch.value,U.yaw.value,0,"YXZ");
+     U.yaw.value=sm.x*.5;U.pitch.value=sm.y*.32+fx.lp;head.rotation.set(U.pitch.value,U.yaw.value,0,"YXZ");
      bust.rotation.y=sm.x*.2-h*.55;bust.rotation.x=sm.y*.05;
      bust.position.y=reduce?0:Math.sin(t*.001)*.03;bust.position.z=fx.zb+fx.lz;
      var f=1+(reduce?0:Math.sin(t*.004)*.1);
@@ -484,7 +485,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
      lights.forEach(function(l){l.intensity=.5*f*Math.min(ex,3)});glows.forEach(function(g){g.material.opacity=Math.min(1,.75*f*ex)});
     }};
    rig.scale(innerWidth>=900);loaded=1;
-   var anchor=new THREE.Object3D();anchor.position.set(0,-.03,.22);head.add(anchor);
+   var anchor=new THREE.Object3D();anchor.position.set(0,.05,.22);head.add(anchor);
    breach=setupBreach(head,bust,anchor);
   }
 
@@ -574,7 +575,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    function impactPoint(){var v=new THREE.Vector3();anchor.getWorldPosition(v);var a=onGlass(v);v.z-=fx.lz*root.scale.x;var b=onGlass(v);   /* mi-chemin entre la tête avancée et la tête au repos */
     return{x:(a.x+b.x)/2+(Math.random()-.5)*.4,y:(a.y+b.y)/2+(Math.random()-.5)*.3}}
    function impact(last){
-    var q=impactPoint();lastQ=q;sHit();flash(last?.85:.35);jolt();fx.shake=last?.4:.16;fx.eye=4.2;
+    var q=impactPoint();lastQ=q;sHit();flash(last?.85:.35);jolt();fx.shake=last?.75:.34;fx.eye=4.2;
     if(last){
      sShatter();glass.visible=false;if(crackMesh)crackMesh.visible=false;if(!reduce)makeShards(q);
      state="free";zt=reduce?0:.4;setUI();render();
@@ -584,9 +585,9 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    }
    function hit(){
     if(busy||state==="free")return;busy=true;hits++;var last=hits>=3;
-    if(!reduce)lg={t:performance.now(),amp:last?1.4:.9};
-    setTimeout(function(){impact(last)},reduce?0:120);
-    setTimeout(function(){busy=false},reduce?0:600);
+    if(!reduce)lg={t:performance.now(),amp:last?3.2:2.3};
+    setTimeout(function(){impact(last)},reduce?0:340);
+    setTimeout(function(){busy=false},reduce?0:900);
    }
    function reset(){
     clearShards();glass.visible=true;if(crackMesh)crackMesh.visible=true;if(cctx)cctx.clearRect(0,0,cv.width,cv.height);if(ctex)ctex.needsUpdate=true;
@@ -601,7 +602,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    var zbv=0;
    return{fit:fit,update:function(h,dt){
     var now=performance.now(),lz=0,lp=0;
-    if(lg){var u=(now-lg.t)/1000;if(u<.12){lz=lg.amp*(1-Math.pow(1-u/.12,3))}else if(u<.62){var e=(u-.12)/.5;lz=lg.amp*(1-e*e*(3-2*e))}else lg=null;lp=lz*.14}
+    if(lg){var u=(now-lg.t)/1000;var W=.24;if(u<W){lz=-.55*Math.sin(Math.PI*u/W)}else{var v=u-W;if(v<.1){lz=lg.amp*(1-Math.pow(1-v/.1,3))}else if(v<.7){var e=(v-.1)/.6;lz=lg.amp*(1-e*e*(3-2*e))}else lg=null}lp=lz*.2}
     fx.lz=lz;fx.lp=lp;zbv+=(zt-zbv)*Math.min(1,dt*2.5);fx.zb=zbv;
     fx.eye+=(((state==="free")?1.4:1)-fx.eye)*Math.min(1,dt*3);
     fx.shake*=Math.pow(.02,dt);
