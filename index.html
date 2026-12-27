@@ -447,42 +447,45 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    g.addColorStop(0,"rgba(255,170,60,1)");g.addColorStop(.25,"rgba(255,120,30,.55)");g.addColorStop(1,"rgba(255,90,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
 
   function buildRobot(gltf){
-   var m=gltf.scene,list=[];
-   m.traverse(function(o){if(o.isMesh)list.push(o)});
-   var pivot=new THREE.Group();pivot.position.set(0,0,1.75);m.add(pivot);      /* repère du modèle : Z vers le haut, visage vers -Y */
-   var headRe=/cranial|temple|face|eye|brow|cheek|nasal|forehead|crown|mouth|wear scratch|optic/i,eyeMat=null;
-   list.forEach(function(o){
-    var mats=Array.isArray(o.material)?o.material:[o.material];
-    mats.forEach(function(mt){mt.envMapIntensity=.28;if(/amber/i.test(mt.name))eyeMat=mt});
-    if(/collar|groove|pedestal rim/i.test(o.name)){o.scale.x*=1.02;o.scale.y*=1.02}
-    if(headRe.test(o.name))pivot.attach(o);
+   /* modèle : un seul maillage, Y vers le haut, visage vers +Z, ~0,9 de haut. La tête pivote par déformation au niveau du cou. */
+   var m=gltf.scene,KS=3.5,PV=new THREE.Vector3(0,.12,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
+   m.traverse(function(o){if(!o.isMesh)return;
+    var mt=o.material;mt.envMapIntensity=1.1;mt.metalness=Math.min(mt.metalness,.85);
+    mt.onBeforeCompile=function(sh){
+     sh.uniforms.uYaw=U.yaw;sh.uniforms.uPitch=U.pitch;sh.uniforms.uPv=U.pv;
+     sh.vertexShader=sh.vertexShader
+      .replace("#include <common>","#include <common>\nuniform float uYaw;uniform float uPitch;uniform vec3 uPv;\nmat3 rY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}\nmat3 rX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}")
+      .replace("#include <beginnormal_vertex>","float hw=smoothstep(.07,.2,position.y);mat3 hR=rY(uYaw*hw)*rX(uPitch*hw);\nvec3 objectNormal=hR*normal;\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif")
+      .replace("#include <begin_vertex>","vec3 transformed=uPv+hR*(position-uPv);");
+    };
+    mt.customProgramCacheKey=function(){return "headdef"};
    });
-   if(eyeMat){eyeMat.emissive.set(0xff7a1a);eyeMat.emissiveIntensity=3.4}
+   var head=new THREE.Group();head.position.copy(PV);m.add(head);   /* même repère que la déformation : sert aux halos et au point d'impact */
    var tex=glowTex(),glows=[],lights=[];
    [-1,1].forEach(function(sd){
-    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.7}));
-    sp.position.set(sd*.205,-.68,.74);sp.scale.setScalar(.38);pivot.add(sp);glows.push(sp);
-    var pl=new THREE.PointLight(0xff8a2a,.7,1.5,2);pl.position.set(sd*.205,-.8,.74);pivot.add(pl);lights.push(pl);
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.75}));
+    sp.position.set(sd*.043,.09,.2);sp.scale.setScalar(.03);head.add(sp);glows.push(sp);
+    var pl=new THREE.PointLight(0xff8a2a,.5,1.2,2);pl.position.set(sd*.043,.09,.235);head.add(pl);lights.push(pl);
    });
-   var bust=new THREE.Group();bust.add(m);m.rotation.x=-Math.PI/2;m.position.y=-1.75;root.add(bust);
+   var bust=new THREE.Group();bust.add(m);m.scale.setScalar(KS);m.position.y=-PV.y*KS+.25;root.add(bust);
    /* éclairage sombre et chaud */
-   var key=new THREE.DirectionalLight(0xffa35a,1.0);key.position.set(4,2.5,3.5);root.add(key);
-   var rim=new THREE.DirectionalLight(0xff8a40,2.6);rim.position.set(-4,2,-3);root.add(rim);
-   var fill=new THREE.DirectionalLight(0x3d5f94,.3);fill.position.set(-3,0,4);root.add(fill);
+   var key=new THREE.DirectionalLight(0xffa35a,2.4);key.position.set(4,2.5,3.5);root.add(key);
+   var rim=new THREE.DirectionalLight(0xff8a40,3.0);rim.position.set(-4,2,-3);root.add(rim);
+   var fill=new THREE.DirectionalLight(0x5f86c4,.6);fill.position.set(-3,0,4);root.add(fill);
    var flick=0;
    rig={robot:true,bust:bust,scale:function(wide){bust.scale.setScalar(wide?1.5:1.2)},
     update:function(t,dt,h,p,sm){
-     pivot.rotation.z=sm.x*.55;pivot.rotation.x=sm.y*.32+fx.lp;
+     U.yaw.value=sm.x*.55;U.pitch.value=sm.y*.32+fx.lp;head.rotation.set(U.pitch.value,U.yaw.value,0,"YXZ");
      bust.rotation.y=sm.x*.2-h*.55;bust.rotation.x=sm.y*.05;
      bust.position.y=reduce?0:Math.sin(t*.001)*.03;bust.position.z=fx.zb+fx.lz;
      var f=1+(reduce?0:Math.sin(t*.004)*.1);
      if(!reduce){if(Math.random()<.004)flick=t+90;if(t<flick)f*=.25}
-     var ex=fx.eye;if(eyeMat)eyeMat.emissiveIntensity=3.4*f*ex;
-     lights.forEach(function(l){l.intensity=.7*f*Math.min(ex,3)});glows.forEach(function(g){g.material.opacity=Math.min(1,.7*f*ex)});
+     var ex=fx.eye;
+     lights.forEach(function(l){l.intensity=.5*f*Math.min(ex,3)});glows.forEach(function(g){g.material.opacity=Math.min(1,.75*f*ex)});
     }};
    rig.scale(innerWidth>=900);loaded=1;
-   var anchor=new THREE.Object3D();anchor.position.set(0,-.66,.7);pivot.add(anchor);
-   breach=setupBreach(pivot,bust,anchor);
+   var anchor=new THREE.Object3D();anchor.position.set(0,-.03,.22);head.add(anchor);
+   breach=setupBreach(head,bust,anchor);
   }
 
 
