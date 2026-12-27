@@ -448,7 +448,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
 
   function buildRobot(gltf){
    /* modèle : un seul maillage, Y vers le haut, visage vers +Z, ~0,9 de haut. La tête pivote par déformation au niveau du cou. */
-   var m=gltf.scene,KS=3.5,PV=new THREE.Vector3(0,.12,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
+   var m=gltf.scene,KS=3.0,PV=new THREE.Vector3(0,.12,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
    m.traverse(function(o){if(!o.isMesh)return;
     var mt=o.material;mt.envMapIntensity=1.1;mt.metalness=Math.min(mt.metalness,.85);
     mt.onBeforeCompile=function(sh){
@@ -529,7 +529,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
     for(var r=1;r<=k+1;r++)ring(cx,cy,M*(.022+.04*r+Math.random()*.01))}
 
    /* éclats */
-   var shGroup=new THREE.Group(),shards=[],shT=0,shMat=null;scene.add(shGroup);
+   var shGroup=new THREE.Group(),shards=[],shT=0,shS=0,shMat=null;scene.add(shGroup);
    function clearShards(){while(shGroup.children.length){var c=shGroup.children.pop();c.geometry.dispose()}shards=[];if(shMat){shMat.dispose();shMat=null}}
    function makeShards(q){
     shMat=new THREE.MeshStandardMaterial({color:0xdfe8ee,emissive:0x1a1d22,roughness:.06,metalness:.35,envMapIntensity:1.8,transparent:true,opacity:.5,side:THREE.DoubleSide,depthWrite:false});
@@ -544,9 +544,9 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
      geo.setAttribute("position",new THREE.Float32BufferAttribute([t[0].x-cx,t[0].y-cy,0,t[1].x-cx,t[1].y-cy,0,t[2].x-cx,t[2].y-cy,0],3));geo.computeVertexNormals();
      var m=new THREE.Mesh(geo,shMat);m.position.set(cx,cy,zg);
      var dx=cx-q.x,dy=cy-q.y,d=Math.hypot(dx,dy)+.001,sp=(3.2/(1+d*.55)+Math.random()*1.4);
-     shards.push({m:m,vx:dx/d*sp*(.6+Math.random()*.8),vy:dy/d*sp*(.6+Math.random()*.8)+.6,vz:1.2+Math.random()*2.6,rx:(Math.random()-.5)*9,ry:(Math.random()-.5)*9,rz:(Math.random()-.5)*7});
+     shards.push({m:m,vx:dx/d*sp*(.6+Math.random()*.8),vy:dy/d*sp*(.6+Math.random()*.8)+.6,vz:.8+Math.random()*1.4,rx:(Math.random()-.5)*9,ry:(Math.random()-.5)*9,rz:(Math.random()-.5)*7});
      shGroup.add(m)});
-    shT=0;
+    shT=0;shS=performance.now();
    }
 
    /* son (synthétisé, déclenché par le clic) */
@@ -577,14 +577,14 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
     var q=impactPoint();lastQ=q;sHit();flash(last?.85:.35);jolt();fx.shake=last?.4:.16;fx.eye=4.2;
     if(last){
      sShatter();glass.visible=false;if(crackMesh)crackMesh.visible=false;if(!reduce)makeShards(q);
-     state="free";zt=reduce?0:1.1;setUI();render();
+     state="free";zt=reduce?0:.4;setUI();render();
     }else{
      ensureCrack();var px=(q.x/planeW+.5)*cv.width,py=(.5-q.y/planeH)*cv.height;drawCrack(px,py,hits);ctex.needsUpdate=true;sCrack(hits);setUI();render();
     }
    }
    function hit(){
     if(busy||state==="free")return;busy=true;hits++;var last=hits>=3;
-    if(!reduce)lg={t:performance.now(),amp:last?2.5:1.5};
+    if(!reduce)lg={t:performance.now(),amp:last?1.4:.9};
     setTimeout(function(){impact(last)},reduce?0:120);
     setTimeout(function(){busy=false},reduce?0:600);
    }
@@ -606,8 +606,8 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
     fx.eye+=(((state==="free")?1.4:1)-fx.eye)*Math.min(1,dt*3);
     fx.shake*=Math.pow(.02,dt);
     var o=Math.max(0,1-h*1.6);glass.material.opacity=o;if(crackMesh)crackMesh.material.opacity=o;
-    if(shards.length){shT+=dt;shards.forEach(function(s){s.vy-=4*dt;var m=s.m;m.position.x+=s.vx*dt;m.position.y+=s.vy*dt;m.position.z+=s.vz*dt;m.rotation.x+=s.rx*dt;m.rotation.y+=s.ry*dt;m.rotation.z+=s.rz*dt});
-     shMat.opacity=.5*Math.max(0,1-Math.max(0,shT-1.1)/1.2);if(shT>2.4)clearShards()}
+    if(shards.length){shT=(performance.now()-shS)/1000;shards.forEach(function(s){s.vy-=4*dt;var m=s.m;m.position.x+=s.vx*dt;m.position.y+=s.vy*dt;m.position.z+=s.vz*dt;m.rotation.x+=s.rx*dt;m.rotation.y+=s.ry*dt;m.rotation.z+=s.rz*dt});
+     shMat.opacity=.5*Math.max(0,1-Math.max(0,shT-.7)/1);if(shT>1.9)clearShards()}
    }};
   }
 
