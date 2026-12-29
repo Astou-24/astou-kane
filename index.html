@@ -497,7 +497,22 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
      mt.customProgramCacheKey=function(){return "handamb"}});
     var hand=new THREE.Group();hand.add(hm);hand.visible=false;root.add(hand);
     var hl=new THREE.PointLight(0xff8a2a,0,3,2);hl.position.set(0,.05,.4);hand.add(hl);
-    H={g:hand,l:hl};
+    /* bras reliant l'épaule à la main (2 segments + coude) pour que la main ne flotte pas */
+    var armM=new THREE.MeshStandardMaterial({color:0x1c140d,metalness:.85,roughness:.6,envMapIntensity:1.0}),
+        ringM=new THREE.MeshStandardMaterial({color:0x2a1d12,emissive:0xff7a1a,emissiveIntensity:1.4,metalness:.5,roughness:.4}),
+        cyl=new THREE.CylinderGeometry(1,1,1,20,1),sph=new THREE.SphereGeometry(1,20,14),tor=new THREE.TorusGeometry(1,.07,8,28);
+    var arm=new THREE.Group();arm.visible=false;root.add(arm);
+    var seg1=new THREE.Mesh(cyl,armM),seg2=new THREE.Mesh(cyl,armM),jS=new THREE.Mesh(sph,armM),jE=new THREE.Mesh(sph,armM),rE=new THREE.Mesh(tor,ringM);
+    arm.add(seg1,seg2,jS,jE,rE);
+    var Y=new THREE.Vector3(0,1,0),pole=new THREE.Vector3(.7,-.9,-.35);
+    function place(m,a,b,r){var d=b.clone().sub(a),L=d.length();m.position.copy(a).addScaledVector(d,.5);m.scale.set(r,Math.max(L,.001),r);m.quaternion.setFromUnitVectors(Y,d.normalize())}
+    H={g:hand,l:hl,arm:arm,
+     shoulder:function(){root.updateMatrixWorld();return root.worldToLocal(m.localToWorld(new THREE.Vector3(.36,-.2,-.02)))},
+     solve:function(W,sc){var S=H.shoulder(),v=W.clone().sub(S),d=v.length(),u=v.clone().divideScalar(d),Ls=Math.max(d*.56,.5),
+       p=pole.clone().addScaledVector(u,-pole.dot(u)).normalize(),h=Math.sqrt(Math.max(0,Ls*Ls-d*d/4)),
+       E=S.clone().addScaledVector(u,d/2).addScaledVector(p,h),r2=.11*sc,r1=.14*sc;
+       place(seg1,S,E,r1);place(seg2,E,W,r2);jS.position.copy(S);jS.scale.setScalar(r1*1.25);jE.position.copy(E);jE.scale.setScalar(r1*1.1);
+       rE.position.copy(E);rE.scale.setScalar(r1*1.35);rE.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),p.clone().cross(u).normalize());arm.visible=true}};
    }
    breach=setupBreach(head,bust,anchor,H);
   }
@@ -622,9 +637,9 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
     fx.shake*=Math.pow(.02,dt);
     if(H){
      H.l.intensity*=Math.pow(.03,dt);
-     if(!hs){H.g.visible=false}else{
+     if(!hs){H.g.visible=false;H.arm.visible=false}else{
       var hu=(now-hs.t)/1000,end=hs.last?1.3:1;
-      if(hu>end){hs=null;H.g.visible=false}else{
+      if(hu>end){hs=null;H.g.visible=false;H.arm.visible=false}else{
        var wide=cam.aspect>=.9,ZT=zg-.45,ZB=ZT-1.3,dist=cam.position.z-ZT,vh=2*dist*Math.tan(cam.fov*Math.PI/360);
        var T=ndc(wide?.6:.3,wide?-.42:-.45,ZT),Rp=ndc(wide?1.45:1.3,-1.7,ZT-.7),Bk=T.clone();Bk.z=ZB;
        var pos=new THREE.Vector3(),rx=0,rz=.2,sc=vh*(wide?.52:.42);
@@ -638,7 +653,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
         if(hu<.52){var k4=1-Math.pow(1-(hu-.34)/.18,3);pos.copy(T);pos.z=ZT+1.6*k4;rz=.2}
         else{var Tf=T.clone();Tf.z=ZT+1.6;var k5=sm3((hu-.52)/.78);pos.lerpVectors(Tf,Rp,k5);rz=.2+.75*k5;rx=.4*k5}
        }
-       H.g.position.copy(pos);H.g.rotation.set(rx,0,rz);H.g.scale.setScalar(sc);H.g.visible=true;
+       H.g.position.copy(pos);H.g.rotation.set(rx,0,rz);H.g.scale.setScalar(sc);H.g.visible=true;H.g.updateMatrix();H.solve(new THREE.Vector3(0,-.42,0).applyMatrix4(H.g.matrix),sc);
       }
      }
     }
