@@ -448,66 +448,69 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    g.addColorStop(0,"rgba(255,170,60,1)");g.addColorStop(.25,"rgba(255,120,30,.55)");g.addColorStop(1,"rgba(255,90,0,0)");x.fillStyle=g;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c)}
 
   function buildRobot(gltf,hg){
-   /* modèle : un seul maillage, Y vers le haut, visage vers +Z, ~0,9 de haut. La tête pivote par déformation au niveau du cou. */
-   var m=gltf.scene,KS=3.0,PV=new THREE.Vector3(0,.04,.05),U={yaw:{value:0},pitch:{value:0},pv:{value:PV}};
-   m.traverse(function(o){if(!o.isMesh)return;
-    var mt=o.material;mt.envMapIntensity=1.1;mt.transparent=true;mt.metalness=Math.min(mt.metalness,.85);
-    mt.onBeforeCompile=function(sh){
-     sh.uniforms.uYaw=U.yaw;sh.uniforms.uPitch=U.pitch;sh.uniforms.uPv=U.pv;
-     sh.vertexShader=sh.vertexShader
-      .replace("#include <common>","#include <common>\nuniform float uYaw;uniform float uPitch;uniform vec3 uPv;varying float vFy;\nmat3 rY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s, 0.,1.,0., s,0.,c);}\nmat3 rX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0., 0.,c,s, 0.,-s,c);}")
-      .replace("#include <beginnormal_vertex>","float hw=smoothstep(-.03,.095,position.y);mat3 hR=rY(uYaw*hw)*rX(uPitch*hw);\nvec3 objectNormal=hR*normal;\n#ifdef USE_TANGENT\nvec3 objectTangent=vec3(tangent.xyz);\n#endif")
-      .replace("#include <begin_vertex>","vec3 transformed=uPv+hR*(position-uPv);vFy=position.y;");
-     sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying float vFy;").replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=smoothstep(-.43,-.12,vFy);");
-    };
-    mt.customProgramCacheKey=function(){return "headdef"};
-   });
-   var head=new THREE.Group();head.position.copy(PV);m.add(head);   /* même repère que la déformation : sert aux halos et au point d'impact */
+   /* buste.glb (Blender) : Tete_pivot = tête mobile, Yeux = yeux lumineux, Torse = corps. Y vers le haut, visage vers +Z, ~6,6 de haut. */
+   var m=gltf.scene,KS=.41,head=m.getObjectByName("Tete_pivot"),torso=m.getObjectByName("Torse"),eyes=m.getObjectByName("Yeux");
+   if(!head||!torso)throw new Error("buste.glb : Tete_pivot ou Torse introuvable");
+   m.traverse(function(o){if(o.isMesh){o.frustumCulled=false;o.material.envMapIntensity=.9}});
+   /* le bas du torse se fond dans le décor */
+   var fades=new Map();
+   torso.traverse(function(o){if(!o.isMesh)return;var src=o.material,mt=fades.get(src);
+    if(!mt){mt=src.clone();mt.transparent=true;
+     mt.onBeforeCompile=function(sh){
+      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying float vFy;").replace("#include <begin_vertex>","#include <begin_vertex>\nvFy=position.y;");
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\nvarying float vFy;").replace("#include <map_fragment>","#include <map_fragment>\ndiffuseColor.a*=smoothstep(-3.4,-2.2,vFy);")};
+     mt.customProgramCacheKey=function(){return "torsefade"};fades.set(src,mt)}
+    o.material=mt});
+   var eyeM=[];if(eyes)eyes.traverse(function(o){if(o.isMesh&&!eyeM.some(function(e){return e.m===o.material}))eyeM.push({m:o.material,i:o.material.emissiveIntensity})});
    var tex=glowTex(),glows=[],lights=[];
    [-1,1].forEach(function(sd){
-    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.75}));
-    sp.position.set(sd*.043,.17,.2);sp.scale.setScalar(.03);head.add(sp);glows.push(sp);
-    var pl=new THREE.PointLight(0xff8a2a,.5,1.2,2);pl.position.set(sd*.043,.17,.235);head.add(pl);lights.push(pl);
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,opacity:.6}));
+    sp.position.set(sd*.42,1.43,1.27);sp.scale.setScalar(.34);head.add(sp);glows.push(sp);
+    var pl=new THREE.PointLight(0xff7a22,.5,1.2,2);pl.position.set(sd*.42,1.43,1.55);head.add(pl);lights.push(pl);
    });
-   var bust=new THREE.Group();bust.add(m);m.scale.setScalar(KS);m.position.y=-.12*KS+.25;root.add(bust);
-   /* éclairage sombre et chaud */
-   var key=new THREE.DirectionalLight(0xffa35a,2.4);key.position.set(4,2.5,3.5);root.add(key);
-   var rim=new THREE.DirectionalLight(0xff8a40,3.0);rim.position.set(-4,2,-3);root.add(rim);
-   var fill=new THREE.DirectionalLight(0x5f86c4,.6);fill.position.set(-3,0,4);root.add(fill);
+   var bust=new THREE.Group();bust.add(m);m.scale.setScalar(KS);m.position.y=.06;root.add(bust);
+   /* éclairage : clé chaude devant, contours cyan derrière */
+   var key=new THREE.DirectionalLight(0xffc08a,2.6);key.position.set(4,3,5);root.add(key);
+   [-1,1].forEach(function(sd){var rim=new THREE.DirectionalLight(0x22c8ee,3.2);rim.position.set(sd*4.5,2,-3.2);root.add(rim)});
+   var fill=new THREE.DirectionalLight(0x9db4d8,.7);fill.position.set(-4,0,4);root.add(fill);
    var flick=0;
-   rig={robot:true,bust:bust,scale:function(wide){bust.scale.setScalar(wide?1.5:1.2)},
+   rig={robot:true,bust:bust,scale:function(wide){bust.scale.setScalar(wide?1.45:1.15)},
     update:function(t,dt,h,p,sm){
-     U.yaw.value=sm.x*.5;U.pitch.value=sm.y*.32+fx.lp;head.rotation.set(U.pitch.value,U.yaw.value,0,"YXZ");
+     head.rotation.set(sm.y*.26+fx.lp*.6,sm.x*.5,0,"YXZ");
      bust.rotation.y=sm.x*.2-h*.55;bust.rotation.x=sm.y*.05;
      bust.position.y=reduce?0:Math.sin(t*.001)*.03;bust.position.z=fx.zb+fx.lz;
      var f=1+(reduce?0:Math.sin(t*.004)*.1);
      if(!reduce){if(Math.random()<.004)flick=t+90;if(t<flick)f*=.25}
      var ex=fx.eye;
-     lights.forEach(function(l){l.intensity=.5*f*Math.min(ex,3)});glows.forEach(function(g){g.material.opacity=Math.min(1,.75*f*ex)});
+     eyeM.forEach(function(e){e.m.emissiveIntensity=e.i*f*Math.min(ex,2.5)});
+     lights.forEach(function(l){l.intensity=.5*f*Math.min(ex,3)});glows.forEach(function(g){g.material.opacity=Math.min(1,.6*f*ex)});
     }};
    rig.scale(innerWidth>=900);loaded=1;
-   var anchor=new THREE.Object3D();anchor.position.set(0,.05,.22);head.add(anchor);
+   var anchor=new THREE.Object3D();anchor.position.set(0,.9,1.4);head.add(anchor);
    var H=null;
    if(hg&&!reduce){
     var hm=hg.scene;
-    hm.traverse(function(o){if(!o.isMesh)return;var mt=o.material;mt.envMapIntensity=1.3;mt.metalness=Math.min(mt.metalness,.85);
-     mt.onBeforeCompile=function(sh){sh.fragmentShader=sh.fragmentShader
-      .replace("#include <map_fragment>","#include <map_fragment>\nfloat amb=clamp((diffuseColor.b-diffuseColor.r-.04)*5.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(diffuseColor.b*1.05,diffuseColor.g*.55+diffuseColor.b*.12,diffuseColor.r*.25),amb);")
-      .replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>\ntotalEmissiveRadiance+=amb*vec3(1.,.42,.07)*1.6;")};
-     mt.customProgramCacheKey=function(){return "handamb"}});
+    var skin=null;hm.traverse(function(o){if(!o.isMesh)return;o.frustumCulled=false;o.material.envMapIntensity=1;if(o.material.name==="Bronze")skin=o.material});
+    /* ramenée à ~1 de haut et retournée : pouce vers le corps, paume vers la vitre */
+    hm.scale.set(-.152,.152,.152);hm.position.y=-.32;
+    /* doigts : 3 articulations chacun, k=0 main ouverte, k=1 poing fermé */
+    var joints=[],qx=new THREE.Quaternion(),ax=new THREE.Vector3(1,0,0);
+    ["Auriculaire","Annulaire","Majeur","Index","Pouce"].forEach(function(n,fi){[1,2,3].forEach(function(j){var o=hm.getObjectByName(n+"_"+j);
+     if(o)joints.push({o:o,q:o.quaternion.clone(),a:(n==="Pouce"?.55:1.35)*(j===1?.9:1),d:fi*.05})})});
+    var curl=function(k){joints.forEach(function(J){var x=Math.max(0,Math.min(1.15,k*(1+J.d)));J.o.quaternion.copy(J.q).multiply(qx.setFromAxisAngle(ax,J.a*x))})};
     var hand=new THREE.Group();hand.add(hm);hand.visible=false;root.add(hand);
-    var hl=new THREE.PointLight(0xff8a2a,0,3,2);hl.position.set(0,.05,.4);hand.add(hl);
+    var hl=new THREE.PointLight(0x2fd8e8,0,3,2);hl.position.set(0,.05,.4);hand.add(hl);
     /* bras reliant l'épaule à la main (2 segments + coude) pour que la main ne flotte pas */
-    var armM=new THREE.MeshStandardMaterial({color:0x1c140d,metalness:.85,roughness:.6,envMapIntensity:1.0}),
-        ringM=new THREE.MeshStandardMaterial({color:0x2a1d12,emissive:0xff7a1a,emissiveIntensity:1.4,metalness:.5,roughness:.4}),
+    var armM=skin||new THREE.MeshStandardMaterial({color:0x3a281a,metalness:.85,roughness:.5}),
+        ringM=new THREE.MeshStandardMaterial({color:0x0a2024,emissive:0x12b8cc,emissiveIntensity:2,metalness:.5,roughness:.4}),
         cyl=new THREE.CylinderGeometry(1,1,1,20,1),sph=new THREE.SphereGeometry(1,20,14),tor=new THREE.TorusGeometry(1,.07,8,28);
     var arm=new THREE.Group();arm.visible=false;root.add(arm);
     var seg1=new THREE.Mesh(cyl,armM),seg2=new THREE.Mesh(cyl,armM),jS=new THREE.Mesh(sph,armM),jE=new THREE.Mesh(sph,armM),rE=new THREE.Mesh(tor,ringM);
     arm.add(seg1,seg2,jS,jE,rE);
     var Y=new THREE.Vector3(0,1,0),pole=new THREE.Vector3(.7,-.9,-.35);
     function place(m,a,b,r){var d=b.clone().sub(a),L=d.length();m.position.copy(a).addScaledVector(d,.5);m.scale.set(r,Math.max(L,.001),r);m.quaternion.setFromUnitVectors(Y,d.normalize())}
-    H={g:hand,l:hl,arm:arm,
-     shoulder:function(){root.updateMatrixWorld();return root.worldToLocal(m.localToWorld(new THREE.Vector3(.36,-.2,-.02)))},
+    H={g:hand,l:hl,arm:arm,curl:curl,
+     shoulder:function(){root.updateMatrixWorld();return root.worldToLocal(m.localToWorld(new THREE.Vector3(2.95,-1.6,0)))},
      solve:function(W,sc){var S=H.shoulder(),v=W.clone().sub(S),d=v.length(),u=v.clone().divideScalar(d),Ls=Math.max(d*.56,.5),
        p=pole.clone().addScaledVector(u,-pole.dot(u)).normalize(),h=Math.sqrt(Math.max(0,Ls*Ls-d*d/4)),
        E=S.clone().addScaledVector(u,d/2).addScaledVector(p,h),r2=.11*sc,r1=.14*sc;
@@ -604,7 +607,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
    function impactPoint(){var v=new THREE.Vector3();if(H){H.g.getWorldPosition(v);var pa=onGlass(v);return{x:pa.x+(Math.random()-.5)*.3,y:pa.y+(Math.random()-.5)*.3}}anchor.getWorldPosition(v);var a=onGlass(v);v.z-=fx.lz*root.scale.x;var b=onGlass(v);   /* mi-chemin entre la tête avancée et la tête au repos */
     return{x:(a.x+b.x)/2+(Math.random()-.5)*.4,y:(a.y+b.y)/2+(Math.random()-.5)*.3}}
    function impact(last){
-    var q=impactPoint();lastQ=q;sHit();flash(last?.85:.35);jolt();fx.shake=last?.75:.34;fx.eye=4.2;if(H)H.l.intensity=4;
+    var q=impactPoint();lastQ=q;sHit();flash(last?.85:.35);jolt();fx.shake=last?.75:.34;fx.eye=4.2;if(H)H.l.intensity=2.2;
     if(last){
      sShatter();glass.visible=false;if(crackMesh)crackMesh.visible=false;if(!reduce)makeShards(q);
      state="free";zt=reduce?0:.4;setUI();render();
@@ -653,7 +656,9 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
         if(hu<.52){var k4=1-Math.pow(1-(hu-.34)/.18,3);pos.copy(T);pos.z=ZT+1.6*k4;rz=.2}
         else{var Tf=T.clone();Tf.z=ZT+1.6;var k5=sm3((hu-.52)/.78);pos.lerpVectors(Tf,Rp,k5);rz=.2+.75*k5;rx=.4*k5}
        }
-       H.g.position.copy(pos);H.g.rotation.set(rx,0,rz);H.g.scale.setScalar(sc);H.g.visible=true;H.g.updateMatrix();H.solve(new THREE.Vector3(0,-.42,0).applyMatrix4(H.g.matrix),sc);
+       /* le poing se ferme à l'élan, s'ouvre sur la vitre, puis se referme une fois sorti */
+       var ck=hu<.2?.25+.65*sm3(hu/.2):hu<.34?.9-.8*sm3((hu-.2)/.14):hs.last?.1+.8*sm3((hu-.55)/.3):.1+.35*sm3((hu-.6)/.3);H.curl(ck);
+       H.g.position.copy(pos);H.g.rotation.set(rx,0,rz);H.g.scale.setScalar(sc);H.g.visible=true;H.g.updateMatrix();H.solve(new THREE.Vector3(0,-.46,0).applyMatrix4(H.g.matrix),sc);
       }
      }
     }
@@ -681,7 +686,7 @@ var PROFILE={name:"Astou Kane",email:"",linkedin:""}; // ex. email:"prenom.nom@e
 
   if(GL){
    var loadG=function(u){return new Promise(function(res){try{new GL.GLTFLoader().load(u,res,undefined,function(){res(null)})}catch(e){res(null)}})};
-   Promise.all([loadG("robot.glb"),loadG("hand.glb")]).then(function(r){if(r[0]){try{buildRobot(r[0],r[1])}catch(e){console.error("robot:",e);buildCore()}}else buildCore()});
+   Promise.all([loadG("buste.glb"),loadG("main.glb")]).then(function(r){if(r[0]){try{buildRobot(r[0],r[1])}catch(e){console.error("robot:",e);buildCore()}}else buildCore()});
   }else buildCore();
 
   var mouse={x:0,y:0},sm={x:0,y:0},w=1,hgt=1,lastMove=-1e9;
